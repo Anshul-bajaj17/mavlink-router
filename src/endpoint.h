@@ -20,6 +20,8 @@
 #include <common/conf_file.h>
 #include <common/mavlink.h>
 
+#include <netinet/in.h>
+
 #include <memory>
 #include <string>
 #include <utility>
