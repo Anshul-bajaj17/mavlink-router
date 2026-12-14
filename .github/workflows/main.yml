@@ -144,3 +144,32 @@ jobs:
           tag: ${{ github.ref }}
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
           overwrite: true
+
+  freebsd:
+    name: FreeBSD 14
+    runs-on: ubuntu-latest
+    needs: [formatting-check]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0  # otherwise the version header just contains the commit hash
+
+      - name: build and test in a FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14"
+          copyback: false
+          prepare: |
+            pkg install -y git googletest meson ninja pkgconf python3
+          run: |
+            set -e
+            # the checkout belongs to the runner's user, not to root in the VM
+            git config --global --add safe.directory "*"
+            meson setup build .
+            ninja -C build
+            ./build/src/mavlink-routerd --version
+            ninja -C build test
+            python3 -m venv /tmp/venv
+            /tmp/venv/bin/pip install --no-deps pymavlink
+            /tmp/venv/bin/python tests/routing_test.py -b ./build/src/mavlink-routerd
