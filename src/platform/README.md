@@ -27,11 +27,24 @@ For QNX SDP 8.0 (`host_machine.system()` is `qnx`):
 
 QNX builds also use the poll() implementation of epoll and timerfd below.
 
+## freebsd
+
+For FreeBSD 14 (`host_machine.system()` is `freebsd`):
+
+| File | For | What it does |
+|---|---|---|
+| `missing.h` | `program_invocation_short_name`, `strndupa()`, `IPV6_ADD_MEMBERSHIP`, and the termios flags `IUCLC`, `OLCUC`, `OFILL`, `OFDEL`, `NL0`, `CR0`, `BS0`, `VT0`, `FF0` and `XCASE` | the short name is `getprogname()`; `strndupa()` is the one in `src/common/util.h`; `IPV6_ADD_MEMBERSHIP` is `IPV6_JOIN_GROUP`; the flags, which `src/common/xtermios.cpp` clears, are 0 |
+| `asm/termbits.h` | `struct termios2`, `TCGETS2`, `TCSETS2`, `BOTHER`, `CBAUD` | maps them to `struct termios`, `TIOCGETA`, `TIOCSETA`, 0 and 0 |
+| `asm/ioctls.h` | `src/common/util.h` | includes `sys/ioctl.h` |
+| `linux/serial.h` | the include in `src/endpoint.cpp` | nothing: `TIOCGSERIAL` stays undefined, so `UartEndpoint::open()` does not ask the serial port for low latency |
+
+FreeBSD builds also use the poll() implementation of epoll and timerfd below.
+
 ## poll
 
-epoll and timerfd on `poll()`, for systems without `sys/epoll.h` and
+epoll and timerfd on `poll()`, for systems without `sys/epoll.h` or
 `sys/timerfd.h`. Meson uses it when `-Depoll=poll`, or with the default
-`-Depoll=auto` when those headers are missing; on Linux `-Depoll=poll`
+`-Depoll=auto` when either header is missing; on Linux `-Depoll=poll`
 builds and tests it too. Its functions are renamed (`mavlink_router_epoll_wait`
 and so on), so they never clash with a C library's own.
 
