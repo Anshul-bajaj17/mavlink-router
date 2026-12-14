@@ -144,7 +144,8 @@ void LogEndpoint::_delete_old_logs()
     uint64_t free_space;
 
     if (statvfs(_config.logs_dir.c_str(), &buf) == 0) {
-        free_space = (uint64_t)buf.f_bsize * buf.f_bavail;
+        // f_bavail counts f_frsize units; a file system may leave f_frsize at 0
+        free_space = (uint64_t)(buf.f_frsize != 0 ? buf.f_frsize : buf.f_bsize) * buf.f_bavail;
     } else if (errno == ENOENT) {
         // Ignore error - we don't have any logs to delete if directory
         // doesn't exist
