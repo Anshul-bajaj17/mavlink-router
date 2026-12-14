@@ -373,10 +373,10 @@ void LogEndpoint::stop()
         _timeout.fsync = nullptr;
     }
 
+    _finish_fsync();
     fsync(_file);
     close(_file);
     _file = -1;
-    _fsync_cb.aio_fildes = -1;
 
     // change file permissions to read-only to mark them as finished
     char log_file[PATH_MAX];
@@ -401,6 +401,7 @@ bool LogEndpoint::start()
         _file = -1;
         return false;
     }
+    _fsync_refused = false;
 
     _timeout.logging_start = Mainloop::get_instance().add_timeout(
         MSEC_PER_SEC,
@@ -455,12 +456,39 @@ bool LogEndpoint::_fsync()
         // previous operation is still in progress
         return true;
     }
+    _finish_fsync();
+
     _fsync_cb.aio_fildes = _file;
     _fsync_cb.aio_sigevent.sigev_notify = SIGEV_NONE;
 
-    aio_fsync(O_SYNC, &_fsync_cb);
+    if (aio_fsync(O_SYNC, &_fsync_cb) < 0) {
+        if (!_fsync_refused) {
+            log_error("Could not queue the log file's fsync (%m)");
+            _fsync_refused = true;
+        }
+        _fsync_cb.aio_fildes = -1;
+    }
 
     return true;
+}
+
+/*
+ * Waits for the last aio_fsync(), if there is one, and collects its result:
+ * until aio_return() is called, the request keeps its place in the queue and
+ * its reference to the file.
+ */
+void LogEndpoint::_finish_fsync()
+{
+    if (_fsync_cb.aio_fildes < 0) {
+        return;
+    }
+
+    const aiocb *list[] = {&_fsync_cb};
+    while (aio_error(&_fsync_cb) == EINPROGRESS) {
+        aio_suspend(list, 1, nullptr);
+    }
+    aio_return(&_fsync_cb);
+    _fsync_cb.aio_fildes = -1;
 }
 
 void LogEndpoint::_remove_logging_start_timeout()
