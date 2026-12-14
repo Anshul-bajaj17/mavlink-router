@@ -68,6 +68,7 @@ struct Interest {
     int fd;
     uint32_t events;
     epoll_data_t data;
+    bool tty;
 };
 
 struct Instance {
@@ -263,7 +264,7 @@ short to_poll(uint32_t events)
     return p;
 }
 
-uint32_t to_epoll(short revents, uint32_t wanted)
+uint32_t to_epoll(short revents, uint32_t wanted, bool tty)
 {
     uint32_t e = 0;
     if (revents & POLLIN) {
@@ -281,6 +282,12 @@ uint32_t to_epoll(short revents, uint32_t wanted)
     if (revents & POLLHUP) {
         // after a hang-up a read returns end of file: report it to a reader too
         e |= EPOLLHUP | (wanted & EPOLLIN);
+        // a terminal that hung up is gone (a serial adapter unplugged, say)
+        // and its read() returns 0 for ever: report it as an error, on which
+        // the main loop ends
+        if (tty) {
+            e |= EPOLLERR;
+        }
     }
     return e & (wanted | EPOLLERR | EPOLLHUP);
 }
@@ -352,8 +359,9 @@ int epoll_ctl(int epfd, int op, int fd, struct epoll_event *event)
             // still listed: closed without EPOLL_CTL_DEL and the number reused
             it->events = event->events;
             it->data = event->data;
+            it->tty = isatty(fd) == 1;
         } else {
-            inst->list.push_back({fd, event->events, event->data});
+            inst->list.push_back({fd, event->events, event->data, isatty(fd) == 1});
         }
         return 0;
     case EPOLL_CTL_MOD:
@@ -460,7 +468,7 @@ int epoll_wait(int epfd, struct epoll_event *events, int maxevents, int timeout)
                 if (it == inst->list.end()) {
                     continue;
                 }
-                uint32_t e = to_epoll(p.revents, it->events);
+                uint32_t e = to_epoll(p.revents, it->events, it->tty);
                 if (e == 0 || n == maxevents) {
                     continue;
                 }

@@ -44,7 +44,9 @@ and so on), so they never clash with a C library's own.
   `epoll_wait()`, and `EPOLL_CTL_ADD` of a number still in the list replaces
   the entry, because epoll forgets a descriptor when it is closed.
 - A hang-up is reported as `EPOLLHUP`, and also as `EPOLLIN` to a reader,
-  whose `read()` then returns end of file.
+  whose `read()` then returns end of file. On a terminal (a serial adapter
+  that was unplugged, say) it is reported as `EPOLLERR` too, on which the
+  main loop ends.
 - `timerfd_create()` returns one end of a socket pair. `epoll_wait()` writes
   8 bytes (the value 1) into it when the timer is due and the previous ones
   have been read, never waits past the earliest due timer in its list, and
